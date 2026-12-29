@@ -6,14 +6,28 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import require_admin
 from app.database import get_db
-from app.models import Auditorium, Movie, Reservation, Showtime, User
+from app.models import (
+    Auditorium,
+    Movie,
+    Reservation,
+    ReservationSeat,
+    Seat,
+    Showtime,
+    User,
+)
+from app.schemas.reservation import SeatAvailabilityItem, ShowtimeSeatMapResponse
 from app.schemas.theater import (
     AuditoriumResponse,
     ShowtimeCreate,
     ShowtimeResponse,
     build_showtime_response,
 )
-from app.services.scheduling import find_overlapping_showtime, to_utc_naive
+from app.services.reservations import compute_seat_price, format_seat_label
+from app.services.scheduling import (
+    find_overlapping_showtime,
+    to_utc_aware,
+    to_utc_naive,
+)
 
 auditoriums_router = APIRouter(prefix="/auditoriums", tags=["Auditoriums"])
 router = APIRouter(prefix="/showtimes", tags=["Showtimes"])
@@ -71,6 +85,66 @@ def get_showtime(showtime_id: int, db: Session = Depends(get_db)):
             detail="Showtime not found.",
         )
     return build_showtime_response(showtime)
+
+
+@router.get("/{showtime_id}/seats", response_model=ShowtimeSeatMapResponse)
+def get_showtime_seat_map(showtime_id: int, db: Session = Depends(get_db)):
+    showtime = db.scalar(
+        select(Showtime)
+        .options(selectinload(Showtime.movie), selectinload(Showtime.auditorium))
+        .where(Showtime.id == showtime_id)
+    )
+    if showtime is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Showtime not found.",
+        )
+
+    seats = list(
+        db.scalars(
+            select(Seat).where(Seat.auditorium_id == showtime.auditorium_id)
+        ).all()
+    )
+    seats.sort(key=lambda s: (len(s.row_label), s.row_label, s.seat_number))
+
+    reserved_seat_ids = set(
+        db.scalars(
+            select(ReservationSeat.seat_id).where(
+                ReservationSeat.showtime_id == showtime_id,
+                ReservationSeat.is_active.is_(True),
+            )
+        ).all()
+    )
+
+    seat_items = [
+        SeatAvailabilityItem(
+            id=seat.id,
+            row_label=seat.row_label,
+            seat_number=seat.seat_number,
+            label=format_seat_label(seat.row_label, seat.seat_number),
+            tier=seat.tier,
+            price=compute_seat_price(showtime.base_price, seat.tier),
+            is_available=seat.id not in reserved_seat_ids,
+        )
+        for seat in seats
+    ]
+
+    total_capacity = len(seat_items)
+    reserved_count = len(reserved_seat_ids)
+    return ShowtimeSeatMapResponse(
+        showtime_id=showtime.id,
+        movie_id=showtime.movie_id,
+        movie_title=showtime.movie.title,
+        auditorium_id=showtime.auditorium_id,
+        auditorium_name=showtime.auditorium.name,
+        start_time=to_utc_aware(showtime.start_time),
+        end_time=to_utc_aware(showtime.end_time),
+        base_price=showtime.base_price,
+        total_capacity=total_capacity,
+        reserved_count=reserved_count,
+        available_count=total_capacity - reserved_count,
+        seats=seat_items,
+    )
 
 
 @router.post("", response_model=ShowtimeResponse, status_code=status.HTTP_201_CREATED)

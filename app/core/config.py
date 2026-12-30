@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     secret_key: str
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    TMDB_READ_ACCESS_TOKEN: str = ""
 
     seed_admin_name: str = "Salami Idris"
     seed_admin_email: str = "admin@cinema.com"

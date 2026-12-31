@@ -1,5 +1,8 @@
 # Movie Reservation System API
 
+[![CI](https://github.com/Aloma007/MovieReservationApi/actions/workflows/ci.yml/badge.svg)](https://github.com/Aloma007/MovieReservationApi/actions/workflows/ci.yml)
+
+
 A backend RESTful API for a multiplex cinema built with **FastAPI**, **SQLAlchemy (SQLite)**, and **Python**. Supports JWT authentication with role-based access control, overlap-free showtime scheduling, live seat availability with tier-based pricing, anti-overbooking reservations, upcoming-only cancellations, and admin revenue/occupancy reporting.
 
 ## Features
@@ -115,13 +118,21 @@ MovieReservationApi/
 | **Admin** | `PATCH /admin/users/{user_id}/promote` | Admin | Promote a user to admin |
 | **Admin** | `GET /admin/reservations` | Admin | List reservations (filters: `status`, `showtime_id`, `movie_id`) |
 | **Admin** | `GET /admin/reports/summary` | Admin | Revenue, seats sold, and occupancy report |
+| **TMDB** | `GET /admin/tmdb/search` | Admin | Search movies on TMDB by title |
+| **TMDB** | `POST /admin/tmdb/import/{tmdb_id}` | Admin | Import movie details, runtime, poster, and genre from TMDB |
 
 ## Running Tests
 
-Tests run against an isolated in-memory SQLite database so your local `movie_reservation.db` is never modified:
+To verify race-condition protection under simultaneous requests:
 
 ```bash
-python -m pytest -v
-```
+python scripts/test_concurrency.py
 
-Currently includes **19 passing tests** covering authentication, RBAC, user promotion, movie/genre CRUD, showtime overlap rules, VIP seat pricing, double-booking prevention (API and DB partial unique index), ownership checks, cancellation lifecycles, and admin summary calculations.
+Tests run against an isolated in-memory SQLite database so your local `movie_reservation.db` is never modified:
+
+
+Currently includes **24 passing tests** covering authentication, RBAC, user promotion, movie/genre CRUD, showtime overlap rules, VIP seat pricing, double-booking prevention (API and DB partial unique index), ownership checks, cancellation lifecycles, and admin summary calculations.
+
+## Attribution
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
